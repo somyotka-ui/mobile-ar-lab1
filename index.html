@@ -2,15 +2,22 @@
 <html lang="th">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+  />
+
   <title>Simple Mobile AR Lab - Motor Status</title>
 
-  <!-- Open-source libraries. The versions are pinned so A-Frame and AR.js match. -->
+  <!-- Open-source libraries -->
   <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
   <script src="https://raw.githack.com/AR-js-org/AR.js/3.4.7/aframe/build/aframe-ar.js"></script>
 
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       overflow: hidden;
@@ -41,26 +48,41 @@
       right: 0;
       bottom: 18px;
       z-index: 20;
+
       display: flex;
+      flex-wrap: wrap;
       justify-content: center;
-      gap: 10px;
-      padding: 0 12px;
+      gap: 8px;
+
+      padding: 0 10px;
     }
 
     button {
-      min-width: 132px;
+      min-width: 110px;
       min-height: 48px;
       border: 0;
       border-radius: 12px;
-      padding: 10px 14px;
-      font-size: 16px;
+      padding: 10px 12px;
+      font-size: 14px;
       font-weight: 700;
       cursor: pointer;
       touch-action: manipulation;
     }
 
-    #run-button { background: #ffffff; color: #111111; }
-    #status-button { background: #ffd54f; color: #111111; }
+    #run-button {
+      background: #ffffff;
+      color: #111111;
+    }
+
+    #speed-button {
+      background: #81d4fa;
+      color: #111111;
+    }
+
+    #status-button {
+      background: #ffd54f;
+      color: #111111;
+    }
 
     .hint {
       display: block;
@@ -71,67 +93,179 @@
   </style>
 
   <script>
-    // A tiny reusable component that rotates an object without extra libraries.
+    /*
+      Component สำหรับหมุนวัตถุ
+
+      axis   = แกนที่ต้องการให้หมุน
+      speed  = ความเร็ว หน่วยเป็นองศาต่อวินาที
+      active = เปิดหรือปิดการหมุน
+    */
     AFRAME.registerComponent('spin-control', {
       schema: {
-        axis: { type: 'string', default: 'y' },
-        speed: { type: 'number', default: 180 },
-        active: { type: 'boolean', default: true }
+        axis: {
+          type: 'string',
+          default: 'y'
+        },
+
+        speed: {
+          type: 'number',
+          default: 180
+        },
+
+        active: {
+          type: 'boolean',
+          default: true
+        }
       },
 
       tick: function (_time, deltaMs) {
-        if (!this.data.active || !deltaMs) return;
+        // หากปิดมอเตอร์ หรือไม่มีค่าเวลาระหว่างเฟรม ไม่ต้องหมุน
+        if (!this.data.active || !deltaMs) {
+          return;
+        }
 
-        const radians = THREE.MathUtils.degToRad(this.data.speed * deltaMs / 1000);
+        // คำนวณมุมหมุนตามความเร็วและเวลาที่ผ่านไป
+        const degrees = this.data.speed * deltaMs / 1000;
+        const radians = THREE.MathUtils.degToRad(degrees);
         const axis = this.data.axis;
 
-        if (axis === 'x') this.el.object3D.rotation.x += radians;
-        if (axis === 'y') this.el.object3D.rotation.y += radians;
-        if (axis === 'z') this.el.object3D.rotation.z += radians;
+        if (axis === 'x') {
+          this.el.object3D.rotation.x += radians;
+        }
+
+        if (axis === 'y') {
+          this.el.object3D.rotation.y += radians;
+        }
+
+        if (axis === 'z') {
+          this.el.object3D.rotation.z += radians;
+        }
       }
     });
 
     window.addEventListener('DOMContentLoaded', () => {
+      // อ้างอิงอุปกรณ์และปุ่มต่าง ๆ จาก HTML
       const marker = document.querySelector('#hiro-marker');
       const shaft = document.querySelector('#shaft');
       const motorBody = document.querySelector('#motor-body');
       const warningLamp = document.querySelector('#warning-lamp');
       const arLabel = document.querySelector('#ar-label');
       const topPanel = document.querySelector('#top-panel');
+
       const runButton = document.querySelector('#run-button');
+      const speedButton = document.querySelector('#speed-button');
       const statusButton = document.querySelector('#status-button');
 
+      // สถานะเริ่มต้นของมอเตอร์
       let running = true;
       let warning = false;
+      let doubleSpeed = false;
 
+      // ความเร็วปกติของมอเตอร์
+      const normalSpeed = 220;
+
+      // ความเร็วสองเท่า
+      const fastSpeed = normalSpeed * 2;
+
+      // เมื่อกล้องพบ Hiro Marker
       marker.addEventListener('markerFound', () => {
-        topPanel.innerHTML = 'พบ Hiro Marker แล้ว — โมเดลมอเตอร์พร้อมใช้งาน<span class="hint">แตะปุ่มด้านล่างเพื่อทดลองควบคุม</span>';
+        topPanel.innerHTML =
+          'พบ Hiro Marker แล้ว — โมเดลมอเตอร์พร้อมใช้งาน' +
+          '<span class="hint">แตะปุ่มด้านล่างเพื่อทดลองควบคุม</span>';
       });
 
+      // เมื่อกล้องไม่พบ Hiro Marker
       marker.addEventListener('markerLost', () => {
-        topPanel.innerHTML = 'เล็งกล้องไปที่ Hiro Marker<span class="hint">วาง Marker บนโต๊ะที่มีแสงเพียงพอและให้เห็นกรอบดำครบทั้งสี่ด้าน</span>';
+        topPanel.innerHTML =
+          'เล็งกล้องไปที่ Hiro Marker' +
+          '<span class="hint">วาง Marker บนโต๊ะที่มีแสงเพียงพอและให้เห็นกรอบดำครบทั้งสี่ด้าน</span>';
       });
 
+      /*
+        ปุ่มเริ่มหรือหยุดมอเตอร์
+      */
       runButton.addEventListener('click', () => {
         running = !running;
+
         shaft.setAttribute('spin-control', 'active', running);
-        runButton.textContent = running ? 'หยุดมอเตอร์' : 'เริ่มมอเตอร์';
+
+        runButton.textContent = running
+          ? 'หยุดมอเตอร์'
+          : 'เริ่มมอเตอร์';
       });
 
+      /*
+        ปุ่มปรับความเร็วมอเตอร์
+
+        กดครั้งแรก:
+        220 องศาต่อวินาที → 440 องศาต่อวินาที
+
+        กดครั้งต่อไป:
+        440 องศาต่อวินาที → 220 องศาต่อวินาที
+      */
+      speedButton.addEventListener('click', () => {
+        doubleSpeed = !doubleSpeed;
+
+        if (doubleSpeed) {
+          // เปลี่ยนความเร็วเป็นสองเท่า
+          shaft.setAttribute('spin-control', 'speed', fastSpeed);
+
+          speedButton.textContent = 'กลับความเร็วปกติ';
+
+          topPanel.innerHTML =
+            'ความเร็วมอเตอร์เพิ่มขึ้นเป็น 2 เท่า' +
+            '<span class="hint">ความเร็วปัจจุบัน: ' +
+            fastSpeed +
+            ' องศาต่อวินาที</span>';
+        } else {
+          // กลับไปใช้ความเร็วปกติ
+          shaft.setAttribute('spin-control', 'speed', normalSpeed);
+
+          speedButton.textContent = 'เร่งความเร็ว 2 เท่า';
+
+          topPanel.innerHTML =
+            'มอเตอร์กลับสู่ความเร็วปกติ' +
+            '<span class="hint">ความเร็วปัจจุบัน: ' +
+            normalSpeed +
+            ' องศาต่อวินาที</span>';
+        }
+      });
+
+      /*
+        ปุ่มจำลองสถานะเตือน
+      */
       statusButton.addEventListener('click', () => {
         warning = !warning;
 
         if (warning) {
+          // เปลี่ยนตัวมอเตอร์เป็นสีแดง
           motorBody.setAttribute('color', '#ef5350');
+
+          // เปลี่ยนไฟสถานะเป็นสีแดง
           warningLamp.setAttribute('color', '#ff1744');
           warningLamp.setAttribute('material', 'emissive', '#ff1744');
-          arLabel.setAttribute('value', 'MOTOR M1\nSTATUS: WARNING');
+
+          // เปลี่ยนข้อความสถานะ
+          arLabel.setAttribute(
+            'value',
+            'MOTOR M1\nSTATUS: WARNING'
+          );
+
           statusButton.textContent = 'เปลี่ยนเป็นปกติ';
         } else {
+          // เปลี่ยนตัวมอเตอร์กลับเป็นสีน้ำเงิน
           motorBody.setAttribute('color', '#1976d2');
+
+          // เปลี่ยนไฟสถานะกลับเป็นสีเขียว
           warningLamp.setAttribute('color', '#00e676');
           warningLamp.setAttribute('material', 'emissive', '#00c853');
-          arLabel.setAttribute('value', 'MOTOR M1\nSTATUS: NORMAL');
+
+          // เปลี่ยนข้อความสถานะกลับเป็นปกติ
+          arLabel.setAttribute(
+            'value',
+            'MOTOR M1\nSTATUS: NORMAL'
+          );
+
           statusButton.textContent = 'จำลองคำเตือน';
         }
       });
@@ -140,21 +274,43 @@
 </head>
 
 <body>
+  <!-- ข้อความแนะนำด้านบน -->
   <div id="top-panel">
     เล็งกล้องไปที่ Hiro Marker
-    <span class="hint">อนุญาตให้เว็บไซต์ใช้กล้องเมื่อเบราว์เซอร์ถาม</span>
+    <span class="hint">
+      อนุญาตให้เว็บไซต์ใช้กล้องเมื่อเบราว์เซอร์ถาม
+    </span>
   </div>
 
+  <!-- ปุ่มควบคุมด้านล่าง -->
   <div id="controls">
-    <button id="run-button" type="button">หยุดมอเตอร์</button>
-    <button id="status-button" type="button">จำลองคำเตือน</button>
+    <button id="run-button" type="button">
+      หยุดมอเตอร์
+    </button>
+
+    <!-- ปุ่มใหม่สำหรับเพิ่มความเร็วเป็นสองเท่า -->
+    <button id="speed-button" type="button">
+      เร่งความเร็ว 2 เท่า
+    </button>
+
+    <button id="status-button" type="button">
+      จำลองคำเตือน
+    </button>
   </div>
 
   <a-scene
     embedded
     vr-mode-ui="enabled: false"
-    renderer="logarithmicDepthBuffer: true; antialias: true; colorManagement: true"
-    arjs="sourceType: webcam; trackingMethod: best; debugUIEnabled: false"
+    renderer="
+      logarithmicDepthBuffer: true;
+      antialias: true;
+      colorManagement: true
+    "
+    arjs="
+      sourceType: webcam;
+      trackingMethod: best;
+      debugUIEnabled: false
+    "
   >
     <a-marker
       id="hiro-marker"
@@ -165,7 +321,7 @@
       smooth-tolerance="0.01"
       smooth-threshold="3"
     >
-      <!-- Floor plate -->
+      <!-- ฐานวางมอเตอร์ -->
       <a-box
         position="0 0.04 0"
         width="1.35"
@@ -175,11 +331,25 @@
         roughness="0.8"
       ></a-box>
 
-      <!-- Two mounting feet -->
-      <a-box position="-0.42 0.15 0" width="0.18" height="0.18" depth="0.55" color="#263238"></a-box>
-      <a-box position="0.42 0.15 0" width="0.18" height="0.18" depth="0.55" color="#263238"></a-box>
+      <!-- ขายึดด้านซ้าย -->
+      <a-box
+        position="-0.42 0.15 0"
+        width="0.18"
+        height="0.18"
+        depth="0.55"
+        color="#263238"
+      ></a-box>
 
-      <!-- Motor housing: cylinder lies along X axis -->
+      <!-- ขายึดด้านขวา -->
+      <a-box
+        position="0.42 0.15 0"
+        width="0.18"
+        height="0.18"
+        depth="0.55"
+        color="#263238"
+      ></a-box>
+
+      <!-- ตัวเรือนมอเตอร์ -->
       <a-cylinder
         id="motor-body"
         position="0 0.47 0"
@@ -192,7 +362,7 @@
         roughness="0.55"
       ></a-cylinder>
 
-      <!-- Rear cap -->
+      <!-- ฝาปิดด้านหลัง -->
       <a-cylinder
         position="-0.40 0.47 0"
         rotation="0 0 90"
@@ -201,8 +371,11 @@
         color="#90a4ae"
       ></a-cylinder>
 
-      <!-- Shaft assembly: parent fixes the shaft direction; child spins locally -->
-      <a-entity position="0.52 0.47 0" rotation="0 0 90">
+      <!-- ชุดเพลามอเตอร์ -->
+      <a-entity
+        position="0.52 0.47 0"
+        rotation="0 0 90"
+      >
         <a-cylinder
           id="shaft"
           radius="0.09"
@@ -210,22 +383,36 @@
           color="#cfd8dc"
           metalness="0.8"
           roughness="0.2"
-          spin-control="axis: y; speed: 220; active: true"
+          spin-control="
+            axis: y;
+            speed: 220;
+            active: true
+          "
         >
-          <a-box position="0 0.12 0.09" width="0.05" height="0.18" depth="0.06" color="#ffeb3b"></a-box>
+          <!-- แถบสีเหลืองช่วยให้มองเห็นการหมุน -->
+          <a-box
+            position="0 0.12 0.09"
+            width="0.05"
+            height="0.18"
+            depth="0.06"
+            color="#ffeb3b"
+          ></a-box>
         </a-cylinder>
       </a-entity>
 
-      <!-- Status lamp -->
+      <!-- ไฟแสดงสถานะ -->
       <a-sphere
         id="warning-lamp"
         position="0 0.87 0"
         radius="0.075"
         color="#00e676"
-        material="emissive: #00c853; emissiveIntensity: 0.8"
+        material="
+          emissive: #00c853;
+          emissiveIntensity: 0.8
+        "
       ></a-sphere>
 
-      <!-- AR information label -->
+      <!-- ข้อความสถานะใน AR -->
       <a-text
         id="ar-label"
         value="MOTOR M1\nSTATUS: NORMAL"
@@ -238,6 +425,7 @@
       ></a-text>
     </a-marker>
 
+    <!-- กล้อง AR -->
     <a-entity camera></a-entity>
   </a-scene>
 </body>
